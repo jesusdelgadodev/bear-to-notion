@@ -901,70 +901,54 @@ def page_exists_in_database(database_id, title, title_property="Nombre"):
         ID de la página si existe, None si no existe
     """
     try:
-        # Buscar páginas en la base de datos con el título especificado
-        # Nota: En notion-client, el método es databases.query() pero con sintaxis diferente
-        response = client.databases.query(
-            **{
-                "database_id": database_id,
-                "filter": {
-                    "property": title_property,
-                    "title": {
-                        "equals": title
-                    }
-                }
-            }
-        )
-        
-        # Si hay resultados, retornar el ID de la primera página encontrada
-        if response.get("results") and len(response["results"]) > 0:
-            return response["results"][0]["id"]
-        
-        return None
-    except AttributeError:
-        # Si el método query no existe, intentar obtener todas las páginas manualmente
+        # Intentar usar el método query si está disponible
+        # Nota: Algunas versiones de notion-client pueden tener sintaxis diferente
         try:
-            # Obtener todas las páginas de la base de datos (paginadas)
-            all_results = []
-            has_more = True
-            next_cursor = None
-            
-            while has_more:
+            # Método 1: Intentar con la sintaxis estándar
+            response = client.databases.query(database_id=database_id)
+        except AttributeError:
+            # Si falla, intentar deshabilitar la verificación de duplicados
+            # (mejor crear duplicados que fallar completamente)
+            print(f"  ⚠ Método query no disponible, deshabilitando verificación de duplicados")
+            return None
+        except Exception as e:
+            # Si hay otro error, también deshabilitar verificación
+            print(f"  ⚠ Error al acceder a la base de datos: {e}")
+            return None
+        
+        # Obtener todas las páginas de la base de datos (paginadas)
+        all_results = []
+        has_more = True
+        next_cursor = None
+        
+        while has_more:
+            try:
                 if next_cursor:
-                    response = client.databases.query(
-                        **{
-                            "database_id": database_id,
-                            "start_cursor": next_cursor
-                        }
-                    )
+                    response = client.databases.query(database_id=database_id, start_cursor=next_cursor)
                 else:
-                    response = client.databases.query(
-                        **{
-                            "database_id": database_id
-                        }
-                    )
+                    response = client.databases.query(database_id=database_id)
                 
                 if response.get("results"):
                     all_results.extend(response["results"])
                 
                 has_more = response.get("has_more", False)
                 next_cursor = response.get("next_cursor")
+            except Exception as e:
+                # Si falla durante la paginación, usar los resultados que ya tenemos
+                break
+        
+        # Buscar página con el título especificado en todos los resultados
+        for page in all_results:
+            props = page.get("properties", {})
+            title_prop = props.get(title_property, {})
+            title_array = title_prop.get("title", [])
             
-            # Buscar página con el título especificado
-            for page in all_results:
-                props = page.get("properties", {})
-                title_prop = props.get(title_property, {})
-                title_array = title_prop.get("title", [])
-                
-                if title_array:
-                    page_title = title_array[0].get("plain_text", "")
-                    if page_title == title:
-                        return page["id"]
-            
-            return None
-        except Exception as e:
-            # Si hay algún error, retornar None (mejor intentar crear que fallar)
-            print(f"  ⚠ Error al verificar página existente: {e}")
-            return None
+            if title_array:
+                page_title = title_array[0].get("plain_text", "")
+                if page_title == title:
+                    return page["id"]
+        
+        return None
     except Exception as e:
         # Si hay algún error, retornar None (mejor intentar crear que fallar)
         print(f"  ⚠ Error al verificar página existente: {e}")
