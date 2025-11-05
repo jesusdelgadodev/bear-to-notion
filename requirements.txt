@@ -1,0 +1,11 @@
+# Dependencias para migrate.py (versión con API oficial de Notion)
+# Instalar con: pip install -r requirements.txt
+
+# SDK oficial de Notion para Python
+notion-client>=2.2.0
+
+# Para mostrar barras de progreso
+tqdm>=4.65.0
+
+# Para manejar variables de entorno
+python-dotenv>=1.0.0
